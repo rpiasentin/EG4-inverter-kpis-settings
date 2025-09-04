@@ -1,0 +1,15 @@
+# Python virtualenv
+.venv/
+
+# Local data and dumps
+data/
+*.db
+eg4_dump_*.md
+
+# Bytecode
+__pycache__/
+*.pyc
+data/eg4.db
+.env
+.env.local
+.env.*.local

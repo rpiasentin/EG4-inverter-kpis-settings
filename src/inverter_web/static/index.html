@@ -1,0 +1,154 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Inverter Dashboard</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  </head>
+  <body class="bg-light">
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+      <div class="container-fluid">
+        <a class="navbar-brand" href="/">Inverter App</a>
+        <div class="navbar-nav align-items-center">
+          <a class="nav-link" href="/setup">Setup</a>
+          <a class="nav-link" href="/inverters">Inverters</a>
+          <a class="nav-link" href="/diagnostics">Diagnostics</a>
+          <a class="nav-link" href="/settings">Settings</a>
+          <span id="healthBadge" class="badge bg-secondary ms-3">INIT</span>
+        </div>
+      </div>
+    </nav>
+    <div class="container py-3">
+      <h1 class="h3">Dashboard</h1>
+      <div class="row g-2 align-items-end mb-2">
+        <div class="col-md-3">
+          <label class="form-label">Left axis</label>
+          <select id="leftKey" class="form-select form-select-sm"></select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Right axis</label>
+          <select id="rightKey" class="form-select form-select-sm"></select>
+        </div>
+        <div class="col-md-3">
+          <button id="refresh" class="btn btn-primary btn-sm">Refresh</button>
+        </div>
+      </div>
+      <canvas id="pvChart" height="160"></canvas>
+    </div>
+    <script>
+      const ctx = document.getElementById('pvChart').getContext('2d');
+      const chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [
+            {label: 'Left', data: [], borderColor: '#1f77b4', fill: false, yAxisID: 'y'},
+            {label: 'Right', data: [], borderColor: '#d62728', fill: false, yAxisID: 'y2'},
+          ]
+        },
+        options: {
+          responsive: true,
+          scales: {
+            y: { title: { display: true, text: 'Left' } },
+            y2: { position: 'right', title: { display: true, text: 'Right' }, grid: { drawOnChartArea: false } },
+            x: { title: { display: true, text: 'Time' } }
+          }
+        }
+      });
+
+      async function loadKeys() {
+        try {
+          const res = await fetch('/api/history/keys');
+          const data = await res.json();
+          const keys = data.keys || [];
+          const left = document.getElementById('leftKey');
+          const right = document.getElementById('rightKey');
+          function fill(sel, def){
+            sel.innerHTML = '';
+            keys.forEach(k => {
+              const opt = document.createElement('option');
+              opt.value = k; opt.textContent = k;
+              sel.appendChild(opt);
+            });
+            const idx = keys.indexOf(def);
+            if (idx >= 0) sel.selectedIndex = idx;
+          }
+          const savedLeft = localStorage.getItem('leftKey') || 'vpv1';
+          const savedRight = localStorage.getItem('rightKey') || 'INPUT_BATTERY_VOLTAGE';
+          fill(left, savedLeft);
+          fill(right, savedRight);
+        } catch (e) { console.error('loadKeys failed', e); }
+      }
+
+      async function loadSeries() {
+        try {
+          const left = document.getElementById('leftKey').value;
+          const right = document.getElementById('rightKey').value;
+          const res = await fetch(`/api/history/custom?left=${encodeURIComponent(left)}&right=${encodeURIComponent(right)}&limit=60`);
+          const data = await res.json();
+          const points = data.points || [];
+          chart.data.labels = points.map(p => new Date(p.ts).toLocaleTimeString());
+          chart.data.datasets[0].label = left; chart.options.scales.y.title.text = left;
+          chart.data.datasets[1].label = right; chart.options.scales.y2.title.text = right;
+          chart.data.datasets[0].data = points.map(p => p.left ?? null);
+          chart.data.datasets[1].data = points.map(p => p.right ?? null);
+          chart.update();
+        } catch (e) {
+          console.error('Failed to load PV history', e);
+        }
+      }
+
+      document.getElementById('refresh').addEventListener('click', loadSeries);
+      document.getElementById('leftKey').addEventListener('change', (e) => {
+        try { localStorage.setItem('leftKey', e.target.value); } catch(_) {}
+        loadSeries();
+      });
+      document.getElementById('rightKey').addEventListener('change', (e) => {
+        try { localStorage.setItem('rightKey', e.target.value); } catch(_) {}
+        loadSeries();
+      });
+      let lastId = null;
+      async function checkMeta() {
+        try {
+          const r = await fetch('/api/samples/meta');
+          const m = await r.json();
+          if (m.last_id !== lastId) {
+            lastId = m.last_id;
+            await loadSeries();
+          }
+        } catch(e) {
+          console.error('meta poll failed', e);
+        }
+      }
+      loadKeys().then(loadSeries);
+      setInterval(checkMeta, 5000);
+
+      async function updateHealth() {
+        try {
+          const r = await fetch('/api/health');
+          const h = await r.json();
+          const b = document.getElementById('healthBadge');
+          let age = h?.samples?.age_seconds;
+          let ageS = typeof age === 'number' ? age : null;
+          let cls = 'bg-secondary';
+          let txt = 'INIT';
+          if (ageS == null) {
+            cls = 'bg-secondary'; txt = 'INIT';
+          } else if (ageS <= 150) { // ~2.5 minutes fresh
+            cls = 'bg-success'; txt = 'OK';
+          } else if (ageS <= 600) {
+            cls = 'bg-warning'; txt = 'STALE';
+          } else {
+            cls = 'bg-danger'; txt = 'DOWN';
+          }
+          b.className = 'badge ms-3 ' + cls;
+          b.textContent = txt;
+        } catch (e) { /* ignore */ }
+      }
+      updateHealth();
+      setInterval(updateHealth, 5000);
+    </script>
+  </body>
+  </html>

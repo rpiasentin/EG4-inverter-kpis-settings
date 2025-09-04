@@ -1,0 +1,18 @@
+[Unit]
+Description=Inverter Collector (runtime/energy/battery)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/inverter-app-api-start
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=-/etc/inverter-app/.env
+Environment=EG4_ENV_PATH=%h/inverter-app-api-start/.env
+ExecStart=%h/inverter-app-api-start/.venv/bin/python -m eg4_inverter_api.backend.collector --iterations 0 --interval 60
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+

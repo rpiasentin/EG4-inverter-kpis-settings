@@ -1,0 +1,2 @@
+[console_scripts]
+eg4-setup = eg4_inverter_api.cli:main

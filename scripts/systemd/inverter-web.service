@@ -1,0 +1,18 @@
+[Unit]
+Description=Inverter Web (FastAPI + Uvicorn)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/inverter-app-api-start
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=-/etc/inverter-app/.env
+Environment=EG4_ENV_PATH=%h/inverter-app-api-start/.env
+ExecStart=%h/inverter-app-api-start/.venv/bin/python -m uvicorn inverter_web.app:app --host 0.0.0.0 --port 8000
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+

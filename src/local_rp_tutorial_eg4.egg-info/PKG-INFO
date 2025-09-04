@@ -1,0 +1,66 @@
+Metadata-Version: 2.4
+Name: local-rp-tutorial-eg4
+Version: 0.1.0
+Summary: Local RP tutorial vendored EG4 inverter API client and CLI
+Requires-Python: >=3.8
+Description-Content-Type: text/markdown
+Requires-Dist: aiohttp>=3.8.5
+Requires-Dist: python-dotenv>=1.0.0
+
+# local rp tutorial
+
+This repo now vendors the EG4 inverter API client from:
+https://github.com/twistedroutes/eg4_inverter_api
+
+Directory: `src/eg4_inverter_api`
+
+Dependencies:
+- `aiohttp`
+
+Quick usage example:
+
+```python
+from eg4_inverter_api import EG4InverterAPI, EG4AuthError, EG4APIError
+
+api = EG4InverterAPI("<username>", "<password>")
+
+import asyncio
+
+async def main():
+    await api.login()
+    # pick an inverter from the returned list
+    inverters = api.get_inverters()
+    api.set_selected_inverter(inverterIndex=0)
+
+    runtime = await api.get_inverter_runtime_async()
+    print(runtime)
+
+    await api.close()
+
+asyncio.run(main())
+```
+
+Note: You must provide a valid inverter serial number via `set_selected_inverter` before calling data endpoints.
+
+Run the example
+- Install deps: `pip install -r requirements.txt`
+- Prepare env (or `.env`) with: `EG4_USERNAME`, `EG4_PASSWORD`, optional `EG4_SERIAL_NUMBER`
+- Run: `python examples/check_eg4.py`
+
+Interactive CLI script
+- Run from repo root: `python eg4_setup.py`
+- Prompts for username/password and saves them to `.env`.
+- Lets you select an inverter and saves its serial.
+- Queries the battery endpoint and prints overall and per-unit SOC.
+
+Installable console entry
+- Install in editable mode: `pip install -e .`
+- Then run globally: `eg4-setup`
+- When installed, `.env` is written in the current directory by default; in editable installs it saves to the repo root.
+
+Makefile
+- Install deps: `make deps`
+- Install CLI entry: `make install`
+- Run interactive setup + SOC: `make setup`
+- Run example script: `make example`
+- Run installed console command: `make cli`
